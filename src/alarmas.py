@@ -20,6 +20,10 @@ _client = anthropic.AsyncAnthropic(api_key=os.getenv("ANTHROPIC_API_KEY"))
 # screenshot: 429 = rate limit, 529 = overloaded, 5xx = fallo transitorio del backend.
 _CODIGOS_TRANSITORIOS_LLM = {429, 500, 502, 503, 504, 529}
 
+# Modelo de vision que lee el screenshot. Se deja en variable de entorno para poder
+# volver atras desde Railway sin tocar codigo si un cambio degrada la extraccion.
+_MODELO_VISION = os.getenv("MODELO_VISION", "claude-sonnet-4-6")
+
 TIPO_MAPPING = {
     "instalacion": "INSTALACION",
     "instalaciones": "INSTALACION",
@@ -141,7 +145,7 @@ async def _leer_screenshot_con_reintento(
     for numero_intento in range(1, intentos_maximos + 1):
         try:
             return await _client.messages.create(
-                model="claude-sonnet-4-6",
+                model=_MODELO_VISION,
                 max_tokens=1000,
                 messages=[{"role": "user", "content": [
                     {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": img_b64}},
