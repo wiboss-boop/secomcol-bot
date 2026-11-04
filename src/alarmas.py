@@ -9,6 +9,7 @@ from datetime import date, datetime
 
 import anthropic
 import gspread
+from telegram.error import BadRequest, NetworkError
 
 from sheets import get_sheet, llamar_con_reintento
 
@@ -173,8 +174,53 @@ async def _leer_screenshot_con_reintento(
     raise RuntimeError("_leer_screenshot_con_reintento agoto los intentos sin resultado")
 
 
+# PTB espera 5 s por defecto a Telegram, y getFile no siempre contesta tan rapido: el
+# servidor de la Bot API tiene que traerse antes la foto desde el datacenter de quien
+# la subio, y con un pantallazo reenviado ese es el del tecnico, no el nuestro. El
+# 04-nov-2026 el de RICARDO fallo dos veces seguidas con "Timed out" (la imagen
+# estaba bien).
+_TIMEOUT_LECTURA_TELEGRAM_SEGUNDOS = 20
+_TIMEOUT_CONEXION_TELEGRAM_SEGUNDOS = 10
+
+
+async def _descargar_imagen_con_reintento(
+    imagen,
+    bot,
+    *,
+    intentos_maximos: int = 3,
+    espera_base_segundos: float = 2.0,
+) -> bytearray:
+    """Baja la foto de Telegram con margen de espera y reintento ante cortes de red.
+
+    BadRequest tambien hereda de NetworkError, pero es un rechazo de Telegram (archivo
+    caducado o demasiado grande) y reintentarlo no lo arregla: se propaga a la primera.
+    """
+    timeouts = {
+        "read_timeout": _TIMEOUT_LECTURA_TELEGRAM_SEGUNDOS,
+        "connect_timeout": _TIMEOUT_CONEXION_TELEGRAM_SEGUNDOS,
+    }
+    for numero_intento in range(1, intentos_maximos + 1):
+        try:
+            archivo = await bot.get_file(imagen.file_id, **timeouts)
+            return await archivo.download_as_bytearray(**timeouts)
+        except NetworkError as error:
+            es_ultimo_intento = numero_intento == intentos_maximos
+            if isinstance(error, BadRequest) or es_ultimo_intento:
+                raise
+            espera_segundos = espera_base_segundos * (2 ** (numero_intento - 1))
+            logger.warning(
+                "Telegram '%s' al bajar el screenshot en intento %d/%d; reintentando en %.0fs",
+                error,
+                numero_intento,
+                intentos_maximos,
+                espera_segundos,
+            )
+            await asyncio.sleep(espera_segundos)
+    raise RuntimeError("_descargar_imagen_con_reintento agoto los intentos sin resultado")
+
+
 async def procesar_screenshot_alarmas(imagen, notas_texto: str, tecnico: str, bot) -> list[dict]:
-    img_bytes = await (await bot.get_file(imagen.file_id)).download_as_bytearray()
+    img_bytes = await _descargar_imagen_con_reintento(imagen, bot)
     img_b64 = base64.standard_b64encode(img_bytes).decode()
 
     response = await _leer_screenshot_con_reintento(img_b64)

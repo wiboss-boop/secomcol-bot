@@ -5,6 +5,7 @@ from datetime import datetime
 import anthropic
 from dotenv import load_dotenv
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
+from telegram.error import BadRequest, NetworkError
 from telegram.ext import (
     Application, CallbackQueryHandler, CommandHandler,
     ContextTypes, ConversationHandler, MessageHandler, TypeHandler, filters,
@@ -127,6 +128,16 @@ async def recibir_screenshot(update: Update, context: ContextTypes.DEFAULT_TYPE)
         )
         return ESPERANDO_SCREENSHOT
     except Exception as e:
+        if isinstance(e, NetworkError) and not isinstance(e, BadRequest):
+            # Telegram no entrego la foto ni con reintentos (TimedOut hereda de
+            # NetworkError; BadRequest tambien, pero ese es un rechazo de verdad).
+            # Como con Anthropic: la imagen queda en ultima_imagen y basta con escribir.
+            logger.error(f"Telegram no entrego el screenshot: {e}")
+            await update.message.reply_text(
+                "Telegram tardo demasiado en pasarme la imagen (no es culpa del "
+                "pantallazo). Escribeme cualquier cosa en un minuto y lo reintento."
+            )
+            return ESPERANDO_SCREENSHOT
         logger.error(f"Error procesando screenshot: {e}")
         await update.message.reply_text(f"Error al procesar la imagen: {e}")
         return ESPERANDO_SCREENSHOT
