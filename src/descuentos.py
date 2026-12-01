@@ -13,6 +13,7 @@ logger = logging.getLogger(__name__)
 TECNICOS = [
     "CRISTIAN", "MARTIN", "ALVARO", "YOHAN", "ERCS",
     "HANS", "LUIS E", "JEAN", "JOSE", "DIANA", "AYMAN", "JAMES", "RICARDO",
+    "RICARDO D",
 ]
 
 
@@ -31,6 +32,31 @@ def _mensaje_menciona_tecnico(texto_normalizado: str, tecnico: str) -> bool:
     return re.search(rf"\b{re.escape(primer_nombre)}\b", texto_normalizado) is not None
 
 
+def _mensaje_trae_canonico(texto_normalizado: str, tecnico: str) -> bool:
+    """El canonico entero, con su inicial: "ricardo d", "luis e"."""
+    palabras = [re.escape(p) for p in _sin_acentos(tecnico.lower()).split()]
+    return re.search(r"\b" + r"\s+".join(palabras) + r"\b", texto_normalizado) is not None
+
+
+def _tecnico_del_mensaje(texto_normalizado: str) -> str | None:
+    """A que tecnico se refiere el mensaje.
+
+    Dos tecnicos pueden compartir nombre (RICARDO y RICARDO D). Entonces manda
+    el que viene con su inicial ("a Ricardo D"); "Ricardo" a secas sigue siendo
+    RICARDO, como antes de que entrara el segundo. Si el nombre es de uno solo
+    ("Luis" -> LUIS E) basta el primer nombre.
+    """
+    candidatos = [tec for tec in TECNICOS if _mensaje_menciona_tecnico(texto_normalizado, tec)]
+    if not candidatos:
+        return None
+    con_inicial = [tec for tec in candidatos
+                   if len(tec.split()) > 1 and _mensaje_trae_canonico(texto_normalizado, tec)]
+    if con_inicial:
+        return con_inicial[0]
+    solo_nombre = [tec for tec in candidatos if len(tec.split()) == 1]
+    return (solo_nombre or candidatos)[0]
+
+
 def parsear_descuento(texto: str) -> dict | None:
     t = _sin_acentos(texto.lower().strip())
     if "descontar" not in t:
@@ -41,7 +67,7 @@ def parsear_descuento(texto: str) -> dict | None:
         return None
     monto = float(monto_match.group(1).replace(",", "."))
 
-    tecnico = next((tec for tec in TECNICOS if _mensaje_menciona_tecnico(t, tec)), None)
+    tecnico = _tecnico_del_mensaje(t)
     if not tecnico:
         return None
 
