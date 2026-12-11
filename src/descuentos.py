@@ -11,7 +11,7 @@ from sheets import get_sheet, llamar_con_reintento
 logger = logging.getLogger(__name__)
 
 TECNICOS = [
-    "CRISTIAN", "MARTIN", "ALVARO", "YOHAN", "ERCS",
+    "MARTIN", "ALVARO", "ERCS",
     "HANS", "LUIS E", "JEAN", "JOSE", "DIANA", "AYMAN", "JAMES", "RICARDO",
     "RICARDO D",
 ]

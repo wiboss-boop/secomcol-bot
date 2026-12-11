@@ -244,7 +244,7 @@ async def manejar_descuento(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         return
     resultado = parsear_descuento(update.message.text or "")
     if not resultado:
-        await update.message.reply_text("No entendí el descuento. Formato: descontar 50 de gasolina a Cristian")
+        await update.message.reply_text("No entendí el descuento. Formato: descontar 50 de gasolina a Martin")
         return
     try:
         registrar_descuento(resultado["tecnico"], resultado["concepto"], resultado["monto"])
