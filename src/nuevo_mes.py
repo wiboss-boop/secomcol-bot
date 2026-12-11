@@ -14,15 +14,16 @@ MESES = {
     9: "SEPTIEMBRE", 10: "OCTUBRE", 11: "NOVIEMBRE", 12: "DICIEMBRE",
 }
 
+# Solo quien sigue trabajando.
 TABS_TECNICOS = [
     "MARTIN", "JAMES", "JEAN",
-    "ERCS", "HANS", "JOSE", "DIANA", "AYMAN", "LUIS E", "RICARDO", "RICARDO D"
+    "HANS", "JOSE", "DIANA", "AYMAN", "RICARDO", "RICARDO D"
 ]
 TABS_INTEGRAS = ["Base", "Hoja6"]
 TABS_SOLO_ENCABEZADO = TABS_TECNICOS + ["Descuentos"]
 # Una pestaña que no está en ninguna lista se copia ENTERA, con los datos del mes anterior:
 # quien deja de trabajar va aquí para que su pestaña no pase al Sheet nuevo.
-TABS_OMITIR = ["Hoja1", "YOHAN", "CRISTIAN"]
+TABS_OMITIR = ["Hoja1", "ERCS", "LUIS E", "YOHAN", "CRISTIAN"]
 
 # Hasta que fila se siembran las formulas de PRECIO/TECNICO en cada hoja de tecnico.
 FORMULA_MAXROW = 500

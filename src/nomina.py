@@ -9,8 +9,8 @@ from openpyxl.utils import get_column_letter
 from sheets import get_sheet
 
 TECNICOS = [
-    "MARTIN", "ALVARO", "ERCS",
-    "HANS", "DIEGO", "LUIS E", "JEAN", "JOSE", "DIANA", "AYMAN", "RICARDO",
+    "MARTIN", "ALVARO",
+    "HANS", "DIEGO", "JEAN", "JOSE", "DIANA", "AYMAN", "RICARDO",
     "RICARDO D",
 ]
 DESCUENTOS_FIJOS = [
