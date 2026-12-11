@@ -1,6 +1,6 @@
 import logging
 import os
-from datetime import datetime
+from datetime import date, datetime
 
 import anthropic
 from dotenv import load_dotenv
@@ -13,6 +13,7 @@ from telegram.ext import (
 
 from alarmas import confirmar_registro_alarmas, procesar_screenshot_alarmas
 from descuentos import parsear_descuento, registrar_descuento
+from fechas import etiqueta, fechas_recientes, poner_fecha
 from nomina import generar_excel
 from nuevo_mes import MESES, ejecutar_nuevo_mes
 
@@ -69,9 +70,62 @@ async def seleccionar_tecnico(update: Update, context: ContextTypes.DEFAULT_TYPE
     context.user_data["tecnico"] = tecnico
     await query.edit_message_text(
         f"Tecnico: {tecnico}\n\nAhora envia el screenshot de ZENER.\n"
-        "Si hay notas (camaras, inviables) escribelas en el mismo mensaje."
+        "Si hay notas (camaras, inviables) escribelas en el mismo mensaje.\n"
+        "Si las ordenes no son de hoy, escribe tambien la fecha (ej. 9/12)."
     )
     return ESPERANDO_SCREENSHOT
+
+
+def _texto_resumen(tecnico: str, ordenes: list[dict]) -> str:
+    lineas = [f"- {o['orden']} | {o['tipo']}" +
+              (f"\n  Fecha: {o['fecha']}" if o.get("fecha") else "")
+              for o in ordenes]
+    return (f"{tecnico} - {len(ordenes)} orden(es):\n\n" + "\n".join(lineas)
+            + "\n\nRegistrar estas ordenes? Si no son de ese dia, pulsa Cambiar fecha.")
+
+
+def _teclado_resumen() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup([
+        [
+            InlineKeyboardButton("Confirmar", callback_data="confirmar_alarmas"),
+            InlineKeyboardButton("Cancelar", callback_data="cancelar_alarmas"),
+        ],
+        [InlineKeyboardButton("Cambiar fecha", callback_data="fecha_alarmas")],
+    ])
+
+
+async def pedir_fecha_alarmas(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    """El lector no siempre saca el dia del screenshot, y entonces pone el de hoy: aqui
+    se elige a mano de que dia son las ordenes antes de registrarlas."""
+    query = update.callback_query
+    await query.answer()
+    botones = [InlineKeyboardButton(etiqueta(f), callback_data=f"fecha_alarmas_{f.isoformat()}")
+               for f in fechas_recientes()]
+    keyboard = [botones[i:i + 3] for i in range(0, len(botones), 3)]
+    keyboard.append([InlineKeyboardButton("Volver", callback_data="fecha_alarmas_volver")])
+    await query.edit_message_text(
+        "De que dia son estas ordenes?", reply_markup=InlineKeyboardMarkup(keyboard)
+    )
+    return ESPERANDO_TECNICO
+
+
+async def cambiar_fecha_alarmas(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    query = update.callback_query
+    await query.answer()
+    ordenes = context.user_data.get("ordenes_pendientes")
+    tecnico = context.user_data.get("tecnico")
+    if not ordenes or not tecnico:
+        context.user_data.clear()
+        await query.edit_message_text("Sesion expirada. Usa /alarma para empezar de nuevo.")
+        return ConversationHandler.END
+    valor = query.data.removeprefix("fecha_alarmas_")
+    if valor != "volver":
+        try:
+            poner_fecha(ordenes, date.fromisoformat(valor))
+        except ValueError:
+            logger.warning("Alarmas: fecha de boton no valida: %r", valor)
+    await query.edit_message_text(_texto_resumen(tecnico, ordenes), reply_markup=_teclado_resumen())
+    return ESPERANDO_TECNICO
 
 
 async def recibir_screenshot(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
@@ -107,15 +161,9 @@ async def recibir_screenshot(update: Update, context: ContextTypes.DEFAULT_TYPE)
             return ESPERANDO_SCREENSHOT
 
         context.user_data["ordenes_pendientes"] = ordenes
-        lineas = [f"- {o['orden']} | {o['tipo']}" +
-                  (f"\n  Fecha: {o['fecha']}" if o.get("fecha") else "")
-                  for o in ordenes]
-        resumen = f"{tecnico} - {len(ordenes)} orden(es):\n\n" + "\n".join(lineas) + "\n\nRegistrar estas ordenes?"
-        keyboard = [[
-            InlineKeyboardButton("Confirmar", callback_data="confirmar_alarmas"),
-            InlineKeyboardButton("Cancelar", callback_data="cancelar_alarmas"),
-        ]]
-        await update.message.reply_text(resumen, reply_markup=InlineKeyboardMarkup(keyboard))
+        await update.message.reply_text(
+            _texto_resumen(tecnico, ordenes), reply_markup=_teclado_resumen()
+        )
         return ESPERANDO_TECNICO
     except (anthropic.APIStatusError, anthropic.APIConnectionError) as e:
         # Saturacion o corte de red del lado de Anthropic: la imagen esta bien, solo
@@ -272,6 +320,8 @@ def main() -> None:
             ESPERANDO_TECNICO: [
                 CallbackQueryHandler(seleccionar_tecnico, pattern="^tecnico_"),
                 CallbackQueryHandler(confirmar_alarmas, pattern="^(confirmar|cancelar)_alarmas$"),
+                CallbackQueryHandler(pedir_fecha_alarmas, pattern="^fecha_alarmas$"),
+                CallbackQueryHandler(cambiar_fecha_alarmas, pattern="^fecha_alarmas_"),
             ],
             ESPERANDO_SCREENSHOT: [
                 MessageHandler(filters.PHOTO | filters.TEXT & ~filters.COMMAND, recibir_screenshot),

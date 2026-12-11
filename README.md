@@ -21,6 +21,6 @@ Bot de Telegram para gestión de órdenes de alarmas y fibra óptica.
 ## Flujo de alarmas
 
 1. `/alarma` → seleccionar técnico (JEAN / JOSE / DIANA / MARTIN / RICARDO / RICARDO D)
-2. Enviar screenshot de ZENER (con notas opcionales en el caption)
-3. Bot muestra las órdenes extraídas para confirmar
+2. Enviar screenshot de ZENER (con notas opcionales en el caption; si las órdenes no son de hoy, escribir también la fecha, p. ej. `9/12`)
+3. Bot muestra las órdenes extraídas, con su fecha, para confirmar. Si la fecha no es la del screenshot, **Cambiar fecha** deja elegir entre hoy y los seis días anteriores
 4. Confirmar → se guardan en Google Sheets
