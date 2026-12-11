@@ -9,7 +9,7 @@ from openpyxl.utils import get_column_letter
 from sheets import get_sheet
 
 TECNICOS = [
-    "CRISTIAN", "MARTIN", "ALVARO", "ERCS",
+    "MARTIN", "ALVARO", "ERCS",
     "HANS", "DIEGO", "LUIS E", "JEAN", "JOSE", "DIANA", "AYMAN", "RICARDO",
     "RICARDO D",
 ]
