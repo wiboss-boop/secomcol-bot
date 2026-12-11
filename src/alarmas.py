@@ -11,6 +11,7 @@ import anthropic
 import gspread
 from telegram.error import BadRequest, NetworkError
 
+from fechas import FORMATO, fecha_de_notas
 from sheets import get_sheet, llamar_con_reintento
 
 logger = logging.getLogger(__name__)
@@ -85,6 +86,9 @@ def _corregir_fecha(fecha_raw: str, hoy: date | None = None) -> str:
     hoy = hoy or datetime.now().date()
     match = re.search(r"(\d{1,2})[/\-](\d{1,2})", fecha_raw or "")
     if not match:
+        # Sin dia legible se pone el de subida, que solo es verdad si el screenshot es de
+        # hoy. Que quede en el log: el resumen ensena la fecha y deja cambiarla.
+        logger.warning("Alarmas: no se pudo leer el dia en %r; se pone hoy", fecha_raw)
         return hoy.strftime("%d/%m/%Y")
     dia, mes_leido = int(match.group(1)), int(match.group(2))
     anio, mes = hoy.year, hoy.month
@@ -240,6 +244,10 @@ async def procesar_screenshot_alarmas(imagen, notas_texto: str, tecnico: str, bo
             if m:
                 notas_por_orden[m.group(1).upper()] = _extraer_notas(m.group(2).strip())
 
+    # La fecha escrita en el mensaje ("9/12") manda sobre la que lee el LLM: es la unica
+    # forma fiable de subir el screenshot de un dia que no es hoy.
+    fecha_notas = fecha_de_notas(notas_texto)
+
     ordenes = []
     omitidas = 0
     for o in ordenes_raw:
@@ -250,10 +258,14 @@ async def procesar_screenshot_alarmas(imagen, notas_texto: str, tecnico: str, bo
             continue
         codigo = o["orden"].upper()
         nota = notas_por_orden.get(codigo, {"camaras": 0, "inviable": False})
+        fecha_leida = o.get("fecha", "")
+        fecha = fecha_notas.strftime(FORMATO) if fecha_notas else _corregir_fecha(fecha_leida)
+        logger.info("Alarmas: %s fecha leida=%r%s -> %s", codigo, fecha_leida,
+                    " (manda la del mensaje)" if fecha_notas else "", fecha)
         ordenes.append({
             "orden": codigo,
             "tipo": _normalizar_tipo(o.get("tipo", "")),
-            "fecha": _corregir_fecha(o.get("fecha", "")),
+            "fecha": fecha,
             "camaras": nota["camaras"] or camaras_global,
             "inviable": nota.get("inviable", False) or inviable_global,
         })
